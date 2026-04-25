@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traffic Command Center</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --accent-blue: #2563eb;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --accent-orange: #f59e0b;
+            --border-color: #e2e8f0;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: var(--text-main);
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        header h1 {
+            margin: 0;
+            font-size: 1.8em;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .live-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            background-color: var(--accent-red);
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .dashboard-layout {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            margin-bottom: 20px;
+            height: 550px;
+        }
+        .video-container, .map-container {
+            flex: 1;
+            border: 2px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+            position: relative;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .video-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .map-container {
+            background: var(--bg-color);
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        .stats-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+        }
+        .stat-box {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+        .stat-box h3 {
+            margin: 0 0 8px 0;
+            color: var(--text-muted);
+            font-size: 0.9em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .stat-box p {
+            margin: 0;
+            font-size: 1.6em;
+            font-weight: bold;
+        }
+        .controls-container {
+            background: var(--card-bg);
+            padding: 15px 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+        button {
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            font-weight: 600;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .btn-primary { background-color: var(--accent-blue); }
+        .btn-primary:hover { background-color: #1d4ed8; }
+        .btn-on { background-color: var(--accent-green); }
+        .btn-on:hover { background-color: #059669; }
+        .btn-off { background-color: var(--accent-red); }
+        .btn-off:hover { background-color: #dc2626; }
+        
+        .route-inputs {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .route-inputs input {
+            padding: 8px;
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            border-radius: 6px;
+            width: 140px;
+            font-size: 0.9em;
+        }
+        .route-inputs input:focus { outline: none; border-color: var(--accent-blue); }
+        .camera-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn-map-control {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.9);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+        }
+        .btn-map-control:hover {
+            background: rgba(255, 255, 255, 1);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>
+            <span class="live-indicator" id="live-dot" style="display: none;"></span>
+            Traffic Command Center
+        </h1>
+        <div class="camera-controls">
+            <a href="https://www.mappls.com/" target="_blank" style="color: var(--accent-blue); text-decoration: none; margin-right: 15px; font-weight: 600;">Explore Mappls ↗</a>
+            <span style="color: var(--text-muted); font-size: 0.9em;">SYSTEM POWER:</span>
+            <button class="btn-on" onclick="toggleCamera('on')">Enable Feed</button>
+            <button class="btn-off" onclick="toggleCamera('off')">Disable</button>
+        </div>
+    </header>
+
+    <div class="controls-container">
+        <div class="route-inputs">
+            <span style="color: var(--text-muted); font-size: 0.9em; font-weight: 600;">ACTIVE ROUTE:</span>
+            <input type="text" id="src-input" placeholder="Source (e.g. Gunupur)" value="Gunupur">
+            <span style="color: var(--text-muted);">→</span>
+            <input type="text" id="dst-input" placeholder="Dest (e.g. Paralakhemundi)" value="Paralakhemundi">
+            <button onclick="updateRoute()" class="btn-primary">Analyze Route</button>
+        </div>
+        <div class="route-inputs">
+            <span style="color: var(--text-muted); font-size: 0.9em; font-weight: 600;">PRESETS:</span>
+            <button onclick="setPresetRoute('Gunupur','Paralakhemundi')" style="background: #f1f5f9; color: var(--text-main); border: 1px solid var(--border-color);">Path 1</button>
+            <button onclick="setPresetRoute('Gunupur','Kasinagar')" style="background: #f1f5f9; color: var(--text-main); border: 1px solid var(--border-color);">Path 2</button>
+        </div>
+    </div>
+    
+    <div class="dashboard-layout">
+        <div class="video-container">
+            <img src="{{ url_for('video_feed') }}" alt="Traffic Video Stream">
+        </div>
+        <div class="map-container" id="map-container">
+            <div id="map"></div>
+            <button class="btn-map-control" onclick="toggleMapFullScreen()">⛶ Fullscreen</button>
+        </div>
+    </div>
+
+    <div class="stats-container">
+        <div class="stat-box">
+            <h3>Vehicles Counted</h3>
+            <p id="vehicle-count" style="color: var(--text-main);">0</p>
+        </div>
+        <div class="stat-box">
+            <h3>Traffic Density</h3>
+            <p id="traffic-density" style="color: var(--text-muted);">STANDBY</p>
+        </div>
+        <div class="stat-box">
+            <h3>Signal Status</h3>
+            <p id="signal-status" style="color: var(--text-muted);">STANDBY</p>
+        </div>
+        <div class="stat-box">
+            <h3>Current Route</h3>
+            <p id="route-label" style="font-size: 1.2em; color: var(--text-main); margin-top: 10px;">Gunupur → Paralakhemundi</p>
+        </div>
+        <div class="stat-box">
+            <h3>Route Optimization</h3>
+            <p id="route-suggestion" style="font-size: 1.1em; color: var(--text-muted); margin-top: 10px;">Awaiting Data...</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    let isCameraOn = true;
+    document.getElementById('live-dot').style.display = 'inline-block';
+
+    function toggleCamera(action) {
+        fetch('/toggle_camera', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: action })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const img = document.querySelector('.video-container img');
+                const dot = document.getElementById('live-dot');
+                if (action === 'on') {
+                    img.style.display = 'block';
+                    img.src = "{{ url_for('video_feed') }}?" + new Date().getTime();
+                    dot.style.display = 'inline-block';
+                    isCameraOn = true;
+                } else {
+                    img.style.display = 'none';
+                    img.src = ""; // Clear the source to stop receiving frames
+                    dot.style.display = 'none';
+                    isCameraOn = false;
+                }
+            } else {
+                alert('Error: ' + data.message);
+            }
+        })
+        .catch(error => console.error('Error toggling camera:', error));
+    }
+
+    function updateRoute() {
+        const src = document.getElementById('src-input').value;
+        const dst = document.getElementById('dst-input').value;
+        fetch('/update_route', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source: src, dest: dst })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                window.hasFitBounds = false; // Trigger the map to recenter dynamically
+            } else {
+                alert('Error updating route: ' + data.message);
+            }
+        })
+        .catch(error => console.error('Error:', error));
+    }
+
+    function setPresetRoute(src, dst) {
+        document.getElementById('src-input').value = src;
+        document.getElementById('dst-input').value = dst;
+        updateRoute();
+    }
+
+    function toggleMapFullScreen() {
+        const mapEl = document.getElementById('map-container');
+        if (!document.fullscreenElement) {
+            if (mapEl.requestFullscreen) {
+                mapEl.requestFullscreen().catch(err => alert(`Error: ${err.message}`));
+            }
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+        if (map) setTimeout(() => { map.invalidateSize(); }, 100);
+    });
+
+    let map;
+    let sourceMarker, destMarker, routeLine;
+
+    function initMap() {
+        map = L.map('map').setView([18.5504, 82.4455], 8);
+        // Use a bright professional theme map that matches the dashboard's aesthetic
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+    }
+
+    setInterval(() => {
+        if (!isCameraOn) return;
+        fetch('/status')
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('vehicle-count').innerText = data.count;
+                document.getElementById('traffic-density').innerText = data.density;
+                
+                const signalEl = document.getElementById('signal-status');
+                signalEl.innerText = data.signal;
+                
+                const routeEl = document.getElementById('route-suggestion');
+                routeEl.innerText = data.route;
+                document.getElementById('route-label').innerText = data.route_label || 'Standby';
+                
+                if (data.signal.includes("GREEN")) {
+                    signalEl.style.color = "var(--accent-green)"; 
+                } else if (data.signal === "RED") {
+                    signalEl.style.color = "var(--accent-red)";
+                } else {
+                    signalEl.style.color = "var(--text-main)";
+                }
+                
+                const densityEl = document.getElementById('traffic-density');
+                if (data.density === "HIGH") densityEl.style.color = "var(--accent-red)";
+                else if (data.density === "MEDIUM") densityEl.style.color = "var(--accent-orange)";
+                else if (data.density === "LOW") densityEl.style.color = "var(--accent-green)";
+                else densityEl.style.color = "var(--text-main)";
+
+                if (data.route.includes("REROUTE")) routeEl.style.color = "var(--accent-red)";
+                else if (data.route.includes("YIELD")) routeEl.style.color = "var(--accent-blue)";
+                else if (data.route.includes("CAUTION")) routeEl.style.color = "var(--accent-orange)";
+                else if (data.route.includes("CLEAR")) routeEl.style.color = "var(--accent-green)";
+
+                if (!map) initMap();
+
+                const [srcLon, srcLat] = data.source.split(',').map(Number);
+                const [dstLon, dstLat] = data.dest.split(',').map(Number);
+
+                if (!sourceMarker) {
+                    sourceMarker = L.marker([srcLat, srcLon]).addTo(map).bindPopup("Traffic Camera (Source)");
+                    destMarker = L.marker([dstLat, dstLon]).addTo(map).bindPopup("Destination");
+                    routeLine = L.polyline([], {
+                        weight: 5, 
+                        opacity: 0.8
+                    }).addTo(map);
+                } else {
+                    sourceMarker.setLatLng([srcLat, srcLon]);
+                    destMarker.setLatLng([dstLat, dstLon]);
+                }
+                
+                if (data.route_coords && data.route_coords.length > 0) {
+                    routeLine.setLatLngs(data.route_coords);
+                } else {
+                    routeLine.setLatLngs([[srcLat, srcLon], [dstLat, dstLon]]);
+                }
+                
+                if (!window.hasFitBounds && routeLine.getLatLngs().length > 0) {
+                    map.fitBounds(routeLine.getBounds(), {padding: [50, 50]});
+                    window.hasFitBounds = true;
+                }
+
+                if (data.route.includes("REROUTE")) {
+                    routeLine.setStyle({color: '#ef4444'});
+                } else if (data.route.includes("CAUTION")) {
+                    routeLine.setStyle({color: '#f59e0b'});
+                } else {
+                    routeLine.setStyle({color: '#10b981'});
+                }
+            })
+            .catch(error => console.error('Error fetching dashboard status:', error));
+    }, 1000);
+</script>
+
+</body>
+</html>
